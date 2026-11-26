@@ -23,7 +23,7 @@ Neue Versionen meldet QGIS danach selbst. Sie erscheinen unter **Aktualisierbar*
 
 ## Installation aus ZIP (ohne Update-Hinweise)
 
-1. Die neueste ZIP-Datei aus https://github.com/LB8196/geoloader/tree/main/dist speichern. Die ZIP **nicht entpacken**.
+1. Die Datei `geoloader_lb.zip` aus dem neuesten Versionsordner unter https://github.com/LB8196/geoloader/tree/main/dist speichern. Die ZIP **nicht entpacken**.
 2. In QGIS **Erweiterungen › Erweiterungen verwalten und installieren…** öffnen.
 3. Links **Aus ZIP installieren** wählen, die ZIP-Datei auswählen und auf **Erweiterung installieren** klicken.
 4. Eine Sicherheitswarnung zu Erweiterungen aus fremden Quellen mit **Ja** bestätigen.

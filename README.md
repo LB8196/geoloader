@@ -21,7 +21,7 @@ QGIS-Plugin, das Grundlagendaten für Baden-Württemberg direkt aus den öffentl
 
 ## Installation aus ZIP
 
-Die neueste ZIP-Datei aus dem Ordner [`dist/`](dist/) herunterladen, **nicht entpacken**, und in QGIS unter **Erweiterungen verwalten und installieren… › Aus ZIP installieren** einspielen. So gibt es keine automatischen Update-Hinweise.
+Die Datei `geoloader_lb.zip` aus dem neuesten Versionsordner unter [`dist/`](dist/) herunterladen, **nicht entpacken**, und in QGIS unter **Erweiterungen verwalten und installieren… › Aus ZIP installieren** einspielen. So gibt es keine automatischen Update-Hinweise.
 
 Ausführliche Anleitung: [Installationsanleitung](geoloader_lb/Installationsanleitung.md)
 
@@ -37,8 +37,8 @@ Ausführliche Anleitung: [Installationsanleitung](geoloader_lb/Installationsanle
 ### Neue Version veröffentlichen
 
 1. `version` und `changelog` in `geoloader_lb/metadata.txt` erhöhen.
-2. ZIP mit dem Ordner `geoloader_lb` bauen und als `dist/geoloader_lb-<version>.zip` ablegen.
-3. `python werkzeuge/plugins_xml.py geoloader_lb https://raw.githubusercontent.com/LB8196/geoloader/main/dist/geoloader_lb-<version>.zip plugins.xml`
+2. ZIP mit dem Ordner `geoloader_lb` bauen und als `dist/<version>/geoloader_lb.zip` (der Dateiname muss genau `geoloader_lb.zip` sein, sonst erkennt QGIS das Plugin nicht) ablegen.
+3. `python werkzeuge/plugins_xml.py geoloader_lb https://raw.githubusercontent.com/LB8196/geoloader/main/dist/<version>/geoloader_lb.zip plugins.xml`
 4. Alles committen und pushen.
 
 ## Daten und Haftung

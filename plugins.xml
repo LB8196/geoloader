@@ -8,10 +8,10 @@
     <qgis_maximum_version>4.99</qgis_maximum_version>
     <supports_qt6>True</supports_qt6>
     <homepage>https://github.com/LB8196/geoloader</homepage>
-    <file_name>geoloader_lb-1.0.2.zip</file_name>
+    <file_name>geoloader_lb.zip</file_name>
     <icon>icon.png</icon>
     <author_name>Leon B.</author_name>
-    <download_url>https://raw.githubusercontent.com/LB8196/geoloader/main/dist/geoloader_lb-1.0.2.zip</download_url>
+    <download_url>https://raw.githubusercontent.com/LB8196/geoloader/main/dist/1.0.2/geoloader_lb.zip</download_url>
     <uploaded_by>Leon B.</uploaded_by>
     <create_date>2026-11-26</create_date>
     <update_date>2026-11-26</update_date>
