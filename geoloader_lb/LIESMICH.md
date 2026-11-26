@@ -1,4 +1,4 @@
-# GeoLoader V1.0 (LB) – QGIS-Plugin
+# GeoLoader (LB) – QGIS-Plugin
 
 Lädt für eine Gemeinde, einen Kartenausschnitt oder ein Plangebiet in Baden-Württemberg die Grundlagendaten aus
 den amtlichen Diensten (LGL, LGRB, LUBW) als Layer in QGIS. Abgeleitet aus Tool_v2, eigenständig. **Nicht enthalten:** Kartiervorlage,

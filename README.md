@@ -1,4 +1,4 @@
-# GeoLoader V1.0 (LB)
+# GeoLoader (LB)
 
 QGIS-Plugin, das Grundlagendaten für Baden-Württemberg direkt aus den öffentlichen Diensten von **LGL**, **LGRB** und **LUBW** als Layer lädt: ALKIS, Schutzgebiete, Böden (BK50), Höhenmodelle (DGM1, DGM025, DOM1), Luftbilder (DOP20) und topographische Karten (DTK10, DTK25).
 

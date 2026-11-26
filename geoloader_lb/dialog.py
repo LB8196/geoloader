@@ -1,4 +1,4 @@
-"""Dialog des Plugins GeoLoader V1.0 (LB) (aus der Eingabemaske von Tool_v2 abgeleitet).
+"""Dialog des Plugins GeoLoader (LB) (aus der Eingabemaske von Tool_v2 abgeleitet).
 
 Zwei Ebenen:
   1. Neues Projekt  – kein Projekt geöffnet: Daten abrufen und daraus ein neues QGIS-Projekt

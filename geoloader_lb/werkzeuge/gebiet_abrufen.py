@@ -1791,7 +1791,7 @@ def datenquellen_text(name, grenze, info, puffer, rect, zeilen):
     tatsächlich ausgeführte Abfrage bzw. jede geladene Datei (URL)."""
     z = [f"DATENQUELLEN – Abruf {name}", "=" * 78,
          f"Abgerufen am:   {datetime.now():%d.%m.%Y %H:%M} Uhr",
-         "Werkzeug:       GeoLoader V1.0 (LB), gebiet_abrufen.py",
+         f"Werkzeug:       GeoLoader (LB) {_version()}, gebiet_abrufen.py",
          "Bezugssystem:   ETRS89 / UTM Zone 32N (EPSG:25832)",
          "Gebiet:         " + (f"Datei {grenze}" if grenze else
                                 f"Gemeinde {info.get('gemeinde_name')} ({info.get('kreis_name')}), "

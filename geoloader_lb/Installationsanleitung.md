@@ -1,4 +1,4 @@
-# GeoLoader V1.0 (LB) – Installationsanleitung
+# GeoLoader (LB) – Installationsanleitung
 
 Der GeoLoader ist ein QGIS-Plugin. Er lädt Grundlagendaten für Baden-Württemberg direkt aus den öffentlichen Diensten von LGL, LGRB und LUBW in ein QGIS-Projekt, zum Beispiel ALKIS, Schutzgebiete, Böden, Höhenmodelle, Luftbilder und topographische Karten.
 
@@ -42,7 +42,7 @@ Neue Versionen meldet QGIS danach selbst. Sie erscheinen unter **Aktualisierbar*
 ## Aktualisieren und Entfernen
 
 - **Aktualisieren:** Mit eingetragenem Repository unter **Aktualisierbar** auf **Erweiterung aktualisieren** klicken. Ohne Repository die neue ZIP wie oben über **Aus ZIP installieren** einspielen und QGIS danach neu starten.
-- **Entfernen:** Unter **Erweiterungen verwalten und installieren… › Installiert › GeoLoader V1.0 (LB) › Deinstallieren** klicken. Den Ordner `GeoLoader_LB` im Benutzerordner kannst du danach von Hand löschen.
+- **Entfernen:** Unter **Erweiterungen verwalten und installieren… › Installiert › GeoLoader (LB) › Deinstallieren** klicken. Den Ordner `GeoLoader_LB` im Benutzerordner kannst du danach von Hand löschen.
 
 ## Wenn etwas nicht klappt
 
