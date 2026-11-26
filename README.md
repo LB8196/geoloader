@@ -1,0 +1,54 @@
+# GeoLoader V1.0 (LB)
+
+QGIS-Plugin, das Grundlagendaten für Baden-Württemberg direkt aus den öffentlichen Diensten von **LGL**, **LGRB** und **LUBW** als Layer lädt: ALKIS, Schutzgebiete, Böden (BK50), Höhenmodelle (DGM1, DGM025, DOM1), Luftbilder (DOP20) und topographische Karten (DTK10, DTK25).
+
+- Ohne geöffnetes Projekt legt der GeoLoader ein neues QGIS-Projekt an.
+- Mit geöffnetem Projekt fügt er die Layer in die Gruppe „GeoLoader“ ein.
+- Läuft unter QGIS 3.34 oder neuer und unter QGIS 4 (Qt6). Zusätzliche Python-Pakete sind nicht nötig.
+
+## Installation mit automatischen Updates (empfohlen)
+
+1. In QGIS **Erweiterungen › Erweiterungen verwalten und installieren…** öffnen.
+2. Links **Einstellungen** wählen.
+3. Unter **Erweiterungsrepositorys** auf **Hinzufügen…** klicken.
+4. Name: `GeoLoader`, URL:
+   ```
+   https://raw.githubusercontent.com/LB8196/geoloader/main/plugins.xml
+   ```
+   Mit **OK** bestätigen.
+5. Links **Alle** wählen, nach „GeoLoader“ suchen und **Erweiterung installieren** klicken.
+6. Neue Versionen zeigt QGIS danach selbst unter **Aktualisierbar** an.
+
+## Installation aus ZIP
+
+Die neueste ZIP-Datei aus dem Ordner [`dist/`](dist/) herunterladen, **nicht entpacken**, und in QGIS unter **Erweiterungen verwalten und installieren… › Aus ZIP installieren** einspielen. So gibt es keine automatischen Update-Hinweise.
+
+Ausführliche Anleitung: [Installationsanleitung](geoloader_lb/Installationsanleitung.md)
+
+## Aufbau des Repositorys
+
+| Pfad | Inhalt |
+|---|---|
+| `geoloader_lb/` | Quellcode des Plugins |
+| `dist/` | Installierbare ZIP-Dateien je Version |
+| `plugins.xml` | Plugin-Repository für den QGIS-Erweiterungsmanager |
+| `werkzeuge/plugins_xml.py` | Erzeugt `plugins.xml` aus `metadata.txt` |
+
+### Neue Version veröffentlichen
+
+1. `version` und `changelog` in `geoloader_lb/metadata.txt` erhöhen.
+2. ZIP mit dem Ordner `geoloader_lb` bauen und als `dist/geoloader_lb-<version>.zip` ablegen.
+3. `python werkzeuge/plugins_xml.py geoloader_lb https://raw.githubusercontent.com/LB8196/geoloader/main/dist/geoloader_lb-<version>.zip plugins.xml`
+4. Alles committen und pushen.
+
+## Daten und Haftung
+
+Die Daten stammen von LGL, LGRB und LUBW. Die Datensätze von LGL und LGRB stehen unter der [Datenlizenz Deutschland – Namensnennung 2.0](https://www.govdata.de/dl-de/by-2-0). Bei jedem Abruf schreibt der GeoLoader eine Datei `Datenquellen_<Name>.txt` mit allen Quellenvermerken. Bitte diese bei jeder Weitergabe angeben.
+
+Für die Daten gibt es keine Gewähr. Sie sind kein amtlicher Nachweis, zum Beispiel für Flurstücksgrenzen. Der GeoLoader ist kein Angebot von LGL, LGRB oder LUBW.
+
+## Lizenz
+
+GNU General Public License v2 oder neuer, siehe [LICENSE](LICENSE).
+
+Fehler und Wünsche bitte als [Issue](https://github.com/LB8196/geoloader/issues) melden.

@@ -1,0 +1,20 @@
+[general]
+name=GeoLoader V1.0 (LB)
+qgisMinimumVersion=3.34
+qgisMaximumVersion=4.99
+supportsQt6=True
+description=Grundlagendaten von LGL, LGRB und LUBW für Baden-Württemberg laden – als neues QGIS-Projekt oder in das geöffnete Projekt
+about=Ruft für eine Gemeinde, einen Kartenausschnitt oder ein Plangebiet in Baden-Württemberg die Grundlagendaten aus den amtlichen Diensten ab (ALKIS, LGRB-Geoportal, LUBW-WFS, DGM1, DGM025, DOM1, DOP20, DTK10 und DTK25 aus LGL Open GeoData) und lädt sie mit den Darstellungen des LUBW-Kartenviewers als Layer. Zwei Ebenen: ohne geöffnetes Projekt wird ein neues Projekt angelegt, bei geöffnetem Projekt werden die Layer einfach hinzugefügt. Benötigt keine zusätzlichen Python-Pakete.
+version=1.0.2
+changelog=1.0.2: BK50 mit neun Darstellungen (Standard: Bodenkundliche Einheiten des LGRB). 1.0.1: läuft unter QGIS 3 (Qt5) und QGIS 4 (Qt6); neu DGM025, DOP20 Infrarot, DTK10, DTK25; Gruppe „GeoLoader“ beim Hinzufügen; Kartiervorlage entfernt
+author=Leon B.
+email=lb8196@icloud.com
+homepage=https://github.com/LB8196/geoloader
+tracker=https://github.com/LB8196/geoloader/issues
+repository=https://github.com/LB8196/geoloader
+category=Vector
+tags=baden-württemberg,landschaftsplanung,lubw,lgl,lgrb,alkis,wfs
+experimental=False
+deprecated=False
+icon=icon.png
+server=False
