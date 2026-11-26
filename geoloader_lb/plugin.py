@@ -7,9 +7,10 @@ try:  # Qt6 (QGIS 4): QAction liegt in QtGui
 except ImportError:  # Qt5 (QGIS 3)
     from qgis.PyQt.QtWidgets import QAction
 
+from .umgebung import TITEL
+
 HIER = Path(__file__).resolve().parent
 MENUE = "&GeoLoader (LB)"
-TITEL = "GeoLoader V1.0 (LB)"
 
 
 class GeoLoaderPlugin:

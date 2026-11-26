@@ -28,7 +28,7 @@ from qgis.PyQt.QtWidgets import (
 
 from . import umgebung as U
 
-TITEL = "GeoLoader V1.0 (LB)"
+TITEL = U.TITEL
 GEO_FILTER = "Geodaten (*.shp *.gpkg *.geojson *.json *.dxf *.kml);;Alle Dateien (*)"
 CRS = QgsCoordinateReferenceSystem("EPSG:25832")
 

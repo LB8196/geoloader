@@ -13,6 +13,21 @@ from qgis.core import (
     QgsVectorLayer, QgsEditorWidgetSetup,
 )
 
+
+def _version():
+    """Versionsnummer aus metadata.txt, damit Fenstertitel und Menü immer die installierte Version zeigen."""
+    try:
+        for zeile in (Path(__file__).resolve().parent / "metadata.txt").read_text(encoding="utf-8").splitlines():
+            if zeile.startswith("version="):
+                return zeile.split("=", 1)[1].strip()
+    except OSError:
+        pass
+    return "?"
+
+
+VERSION = _version()
+TITEL = f"GeoLoader V{VERSION} (LB)"
+
 # Feldtypen für Qt5 (QGIS 3) und Qt6 (QGIS 4): ab QGIS 3.38 QMetaType, davor QVariant
 try:
     from qgis.PyQt.QtCore import QMetaType as _QMT
