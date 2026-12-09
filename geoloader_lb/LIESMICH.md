@@ -4,12 +4,14 @@ Lädt für eine Gemeinde, einen Kartenausschnitt oder ein Plangebiet in Baden-W�
 den amtlichen Diensten (LGL, LGRB, LUBW) als Layer in QGIS. Abgeleitet aus Tool_v2, eigenständig. **Nicht enthalten:** Kartiervorlage,
 Bewertung, Bilanzierung.
 
-## Zwei Ebenen
+## Drei Reiter
 
-Menü **Erweiterungen › GeoLoader (LB)** oder Knopf in der Werkzeugleiste. Die Ebene wird beim Öffnen erkannt und
-lässt sich oben umschalten:
+Menü **Erweiterungen › GeoLoader (LB)** oder Knopf in der Werkzeugleiste. Jeder Reiter hat eine eigene Seite mit
+Gebiet, Speicherort, Optionen und eigener Datenauswahl. Beim Öffnen wird „Neues Projekt“ (kein Projekt offen)
+bzw. „Daten zu bestehendem Projekt hinzufügen“ (Projekt offen) gewählt; „Shapefiles herunterladen“ bleibt
+stehen, wenn er gewählt ist.
 
-| | ohne geöffnetes Projekt: **Neues Projekt erstellen** | mit geöffnetem Projekt: **Layer hinzufügen** |
+| | **Neues Projekt** | **Daten zu bestehendem Projekt hinzufügen** |
 |---|---|---|
 | Speicherort | Eingabezeile; darin entsteht `<Name>\` mit `Grundlagen\` | Ordner des geöffneten Projekts, änderbar; **alles direkt dort**, keine Unterordner, keine `.qgz`/`.lyrx` |
 | Format | GeoPackage | **GeoPackage** (Standard) oder **Shapefiles** `<Layername>.shp` mit `.qml` (Darstellung) und `.cpg` (UTF-8) |
@@ -27,10 +29,29 @@ Objekte darüber hinaus. Die echte Gemeinde- bzw. Plangebietsgrenze bleibt im Ge
 Gebiet: **Gemeinde** (LGL OGC API), **Kartenausschnitt** (aktuell sichtbarer Ausschnitt), **Plangebiet aus Layer /
 zeichnen** (Polygonlayer, optional nur gewählte Objekte, oder „Zeichnen“ direkt auf der Karte) oder **Datei**.
 
+### Reiter „Shapefiles herunterladen“
+
+Nur Dateien, das geöffnete Projekt bleibt unverändert. Gebiet: **Gemeindegebiet**, Kartenausschnitt oder
+**Untersuchungsgebiet** aus Layer/Zeichnung oder Datei (z. B. Shapefile). Ergebnis in `<Speicherort>\<Bezeichnung>\`
+(Standard-Speicherort `<Arbeitsordner>\Downloads`):
+
+| Datei | Inhalt |
+|---|---|
+| `<Layername>.shp` mit `.shx/.dbf/.prj/.cpg` | je Vektorlayer ein Shapefile (UTF-8, EPSG:25832) |
+| `<Layername>.qml` | Darstellung; QGIS lädt sie beim Öffnen des Shapefiles automatisch. Bei mehreren Darstellungen (BK50) weitere `<Layername>_<Darstellung>.qml` |
+| `<Layername>.sld` | optional: Darstellung für andere GIS-Programme (teils vereinfacht) |
+| `DGM1_<Bezeichnung>.tif` usw. mit `.qml` | Raster als GeoTIFF mit Darstellung |
+| `Untersuchungsgebiet.shp` | Umriss von Gemeinde bzw. Untersuchungsgebiet |
+| `<Bezeichnung>.gpkg` | optional: alle Vektorlayer in einem GeoPackage, ungekürzte Feldnamen, Darstellung als Standardstil (Raster bleiben GeoTIFF) |
+| `Datenquellen_<Bezeichnung>.txt`, `Abrufprotokoll_<Bezeichnung>.txt` | Quellenvermerke und Protokoll |
+
+Gibt es Dateien schon, fragt der Dialog: ersetzen oder neue Dateien mit `_2`, `_3` … Ein vorhandenes GeoPackage
+wird vor dem Ersetzen gesichert.
+
 Rechts die gewünschten Layer anhaken – es ist nichts vorausgewählt („Alle“ / „Keine“).
 
 Knöpfe unten: **Einstellungen…** (Arbeitsordner für Katalog/Cache, Python-Programm), **Ordner öffnen**,
-**Abbrechen**, **▶ Neues Projekt erstellen** bzw. **▶ Layer zum Projekt hinzufügen**.
+**Abbrechen**, **▶ Neues Projekt erstellen**, **▶ Layer zum Projekt hinzufügen** bzw. **▶ Dateien herunterladen**.
 
 Shapefiles: Feldnamen werden auf 10 Zeichen gekürzt (Darstellung wird angepasst), Texte auf 254 Zeichen.
 Gibt es eine Datei schon, fragt der Dialog: ersetzen oder neue Datei mit `_2`, `_3` …

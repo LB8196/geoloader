@@ -1,10 +1,13 @@
 """Dialog des Plugins GeoLoader (LB) (aus der Eingabemaske von Tool_v2 abgeleitet).
 
-Zwei Ebenen:
-  1. Neues Projekt  – kein Projekt geöffnet: Daten abrufen und daraus ein neues QGIS-Projekt
-                      <Speicherort>\\<Name>\\<Name>.qgz anlegen und öffnen.
-  2. Hinzufügen     – ein Projekt ist geöffnet: die gewählten Layer abrufen und flach in die Gruppe „GeoLoader“
+Drei Reiter, jeder mit eigener Seite (Gebiet, Speicherort, Optionen, Datenauswahl):
+  1. Neues Projekt  – Daten abrufen und daraus ein neues QGIS-Projekt <Speicherort>\\<Name>\\<Name>.qgz
+                      anlegen und öffnen.
+  2. Daten zu bestehendem Projekt hinzufügen – die gewählten Layer abrufen und flach in die Gruppe „GeoLoader“
                       des geöffneten Projekts laden (Dateien direkt am gewählten Speicherort).
+  3. Shapefiles herunterladen – die gewählten Daten für ein Gemeinde- oder Untersuchungsgebiet als einzelne
+                      Shapefiles bzw. GeoTIFF mit Darstellung (.qml, optional .sld) in <Speicherort>\\<Bezeichnung>
+                      ablegen, optional zusätzlich als GeoPackage; das geöffnete Projekt bleibt unverändert.
 Die Arbeit erledigt werkzeuge\\gebiet_abrufen.py als eigener Prozess mit dem Python von QGIS.
 """
 import json
@@ -23,7 +26,7 @@ from qgis.PyQt.QtGui import QColor, QDesktopServices, QFont, QTextCursor
 from qgis.PyQt.QtWidgets import (
     QButtonGroup, QCheckBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout, QGridLayout,
     QGroupBox, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton,
-    QRadioButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
+    QRadioButton, QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
 from . import umgebung as U
@@ -259,55 +262,155 @@ class LayerWahl(QWidget):
         return vektor_schreiben(vl, ziel, nur)
 
 
-# ---------------------------------------------------------------- Dialog
-class Maske(QDialog):
-    def __init__(self, iface):
-        super().__init__(iface.mainWindow())
-        self.iface = iface
-        self.setWindowTitle(TITEL)
-        self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowMinMaxButtonsHint)
-        self.resize(1150, 860)
-        self.proc = None
-        self.kette = []
-        self.katalog_geprueft = False
-        self.lauf = None  # Angaben des laufenden Vorgangs (Modus, Pfade, Name)
+# ---------------------------------------------------------------- Datenauswahl
+class DatenBaum(QGroupBox):
+    """Auswahlbaum der Datengrundlagen (feste Auswahl und Dienstkatalog) mit „Alle“, „Keine“ und
+    „Katalog aktualisieren“. Jeder Reiter hat einen eigenen Baum mit eigener Auswahl."""
+
+    def __init__(self, maske, titel="Datengrundlagen"):
+        super().__init__(titel)
+        self.maske = maske
+        vd = QVBoxLayout(self)
+        self.baum = QTreeWidget()
+        self.baum.setHeaderHidden(True)
+        self.baum.setMinimumWidth(300)
+        self.layer_items = {}
+        self.fuellen()
+        vd.addWidget(self.baum, 1)
+        zk = QHBoxLayout()
+        for txt, zustand in (("Alle", Qt.CheckState.Checked), ("Keine", Qt.CheckState.Unchecked)):
+            b = QPushButton(txt)
+            b.clicked.connect(lambda _=False, z=zustand: self.alle(z))
+            zk.addWidget(b)
+        self.k_katalog = QPushButton("Katalog aktualisieren")
+        self.k_katalog.setToolTip("Aktuelles Angebot von LGL, LGRB und LUBW neu einlesen")
+        self.k_katalog.clicked.connect(maske.katalog_aktualisieren)
+        zk.addWidget(self.k_katalog)
+        zk.addStretch(1)
+        self.katalog_info = QLabel("")
+        zk.addWidget(self.katalog_info)
+        vd.addLayout(zk)
+        self.katalog_text()
+
+    def fuellen(self, gewaehlt=None):
+        offen = {self.baum.topLevelItem(i).text(0) for i in range(self.baum.topLevelItemCount())
+                 if self.baum.topLevelItem(i).isExpanded()} if self.baum.topLevelItemCount() else None
+        self.baum.clear()
+        self.layer_items = {}
+
+        def eintrag(eltern, key, text, tip=""):
+            it = QTreeWidgetItem(eltern, [text])
+            it.setFlags(it.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            an = key in gewaehlt if gewaehlt is not None else False
+            it.setCheckState(0, Qt.CheckState.Checked if an else Qt.CheckState.Unchecked)
+            it.setData(0, Qt.ItemDataRole.UserRole, key)
+            if tip:
+                it.setToolTip(0, tip)
+            self.layer_items[key] = it
+
+        def gruppe(eltern, text):
+            g = QTreeWidgetItem(eltern, [text])
+            g.setFlags(g.flags() | Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsAutoTristate)
+            return g
+
+        kat = json_lesen(U.katalog_datei(), None) or {}
+        katalog = {}
+        for e in kat.get("eintraege", []):
+            if e.get("typ") in FEST_TYPEN or e["key"] in FEST:
+                continue
+            katalog.setdefault(e.get("anbieter", "LGL"), {}).setdefault(e["gruppe"], []).append(e)
+        for kurz, langname in ANBIETER:
+            oben = gruppe(self.baum, langname)
+            gruppen = {}
+            for gname, eintraege in DATEN.get(kurz, []):
+                gruppen[gname] = gruppe(oben, gname)
+                for key, text, _ in eintraege:
+                    eintrag(gruppen[gname], key, text)
+            for gname in katalog.get(kurz, {}):
+                if gname not in gruppen:
+                    gruppen[gname] = gruppe(oben, gname)
+            # sinnvolle Reihenfolge der Gruppen (REIHENFOLGE), unbekannte alphabetisch dahinter, Blattschnitte zuletzt
+            folge = REIHENFOLGE.get(kurz, [])
+            for gname in sorted(gruppen, key=lambda g: (
+                    g in ("Weitere", "Blattschnitte"), folge.index(g) if g in folge else len(folge), g)):
+                oben.addChild(oben.takeChild(oben.indexOfChild(gruppen[gname])))
+            for gname in gruppen:
+                for e in sorted(katalog.get(kurz, {}).get(gname, []), key=lambda e: e["titel"].lower()):
+                    if e["key"] in self.layer_items:
+                        continue
+                    hinweis = (e.get("extra") or {}).get("hinweis")
+                    tip = f"{e.get('titel_offiziell') or e['titel']}\n{e['url']}" + (
+                        f"\n{hinweis}" if hinweis else f"  {e.get('typ') or ''}")
+                    eintrag(gruppen[gname], e["key"], e["titel"], tip)
+            for g in gruppen.values():
+                g.setExpanded(any(g.child(i).checkState(0) == Qt.CheckState.Checked for i in range(g.childCount())))
+            oben.setExpanded(True if offen is None else langname in offen)
+
+    def katalog_text(self, ok=None):
+        kat = json_lesen(U.katalog_datei(), {}) or {}
+        stand = kat.get("stand", "")
+        if ok is False:
+            self.katalog_info.setText("Katalog NICHT aktualisiert – " +
+                                      (f"Stand {stand[:10]}" if stand else "nur feste Auswahl"))
+        elif stand:
+            self.katalog_info.setText(f"Katalog vom {stand[8:10]}.{stand[5:7]}.{stand[:4]} {stand[11:16]}")
+        else:
+            self.katalog_info.setText("noch kein Katalog – nur feste Auswahl")
+
+    def gewaehlte(self):
+        return [k for k, it in self.layer_items.items() if it.checkState(0) == Qt.CheckState.Checked]
+
+    def alle(self, zustand):
+        for it in self.layer_items.values():
+            it.setCheckState(0, zustand)
+
+
+# ---------------------------------------------------------------- Reiter
+NEU, DAZU, DOWNLOAD = "neu", "dazu", "download"
+REITER = [
+    (NEU, "Neues Projekt", "Daten abrufen und daraus ein neues QGIS-Projekt <Speicherort>\\<Name>\\<Name>.qgz "
+                           "anlegen und öffnen"),
+    (DAZU, "Daten zu bestehendem Projekt hinzufügen", "Die gewählten Layer abrufen und oben in die Gruppe "
+                                                      "„GeoLoader“ des geöffneten Projekts laden"),
+    (DOWNLOAD, "Shapefiles herunterladen", "Daten als einzelne Shapefiles bzw. GeoTIFF-Raster mit Darstellung "
+                                           "(.qml) in einen Ordner herunterladen, optional zusätzlich als "
+                                           "GeoPackage – ohne Änderung am geöffneten Projekt"),
+]
+KNOPF = {NEU: "▶  Neues Projekt erstellen", DAZU: "▶  Layer zum Projekt hinzufügen",
+         DOWNLOAD: "▶  Dateien herunterladen"}
+
+
+class Seite(QWidget):
+    """Eine Seite (Reiter) mit eigenem Gebiet, Speicherort, eigenen Optionen und eigener Datenauswahl."""
+
+    def __init__(self, maske, modus):
+        super().__init__()
+        self.maske, self.modus = maske, modus
+        dl = modus == DOWNLOAD
         haupt = QVBoxLayout(self)
+        self.info = QLabel()
+        self.info.setWordWrap(True)
+        self.info.setStyleSheet("color: #555")
+        haupt.addWidget(self.info)
 
-        # ---------------- Ebene
-        g = QGroupBox("Was soll passieren?")
-        v = QVBoxLayout(g)
-        z = QHBoxLayout()
-        self.r_neu = QRadioButton("Neues Projekt erstellen")
-        self.r_neu.setToolTip("Daten abrufen und daraus ein neues QGIS-Projekt <Speicherort>\\<Name>\\<Name>.qgz "
-                              "anlegen und öffnen")
-        self.r_dazu = QRadioButton("Layer zum geöffneten Projekt hinzufügen")
-        self.r_dazu.setToolTip("Die gewählten Layer abrufen und als neue Gruppe in das geöffnete Projekt laden")
-        grp = QButtonGroup(self)
-        for r in (self.r_neu, self.r_dazu):
-            grp.addButton(r)
-            z.addWidget(r)
-            r.toggled.connect(self.modus_umschalten)
-        z.addStretch(1)
-        v.addLayout(z)
-        self.projekt_info = QLabel()
-        self.projekt_info.setStyleSheet("color: #555")
-        v.addWidget(self.projekt_info)
-        haupt.addWidget(g)
-
-        # ---------------- Projekt, Gebiet, Speicherort
+        # ---------------- Gebiet und Speicherort
         g = QGroupBox("Gebiet und Speicherort")
         f = QFormLayout(g)
-        self.name_label = QLabel("Projektname")
         self.name = QLineEdit()
         self.name.setPlaceholderText("z. B. Wolfschlugen oder BPlan_Hinter_den_Gärten")
+        self.name.setToolTip({
+            NEU: "Name des neuen Projekts – Ordner und Dateinamen (<Name>.qgz, Grundlagen_<Name>…)",
+            DAZU: "Bezeichnung des Abrufs (Dateinamen); Standard = Projektname",
+            DOWNLOAD: "Bezeichnung des Downloads – Name des Ordners am Speicherort und des GeoPackages"}[modus])
         self.name.textChanged.connect(self.pfade_anzeigen)
-        f.addRow(self.name_label, self.name)
+        f.addRow("Projektname" if modus == NEU else "Bezeichnung", self.name)
+        gebiet_text = "Untersuchungsgebiet" if dl else "Plangebiet"
         gb = QHBoxLayout()
-        self.r_gem = QRadioButton("Gemeinde")
+        self.r_gem = QRadioButton("Gemeindegebiet" if dl else "Gemeinde")
         self.r_ausschnitt = QRadioButton("Kartenausschnitt")
         self.r_ausschnitt.setToolTip("Der aktuell sichtbare Kartenausschnitt ist das Gebiet")
-        self.r_layer = QRadioButton("Plangebiet aus Layer / zeichnen")
-        self.r_datei = QRadioButton("Plangebiet aus Datei")
+        self.r_layer = QRadioButton(f"{gebiet_text} aus Layer / zeichnen")
+        self.r_datei = QRadioButton(f"{gebiet_text} aus Datei (z. B. Shapefile)" if dl else f"{gebiet_text} aus Datei")
         self.r_gem.setChecked(True)
         grp = QButtonGroup(self)
         for r in (self.r_gem, self.r_ausschnitt, self.r_layer, self.r_datei):
@@ -320,15 +423,16 @@ class Maske(QDialog):
         self.gemeinde.setToolTip("Gemeindename wie im Basis-DLM, z. B. Wolfschlugen; leer = Name oben")
         self.gemeinde.setPlaceholderText("leer = Name oben")
         f.addRow("Gemeinde", self.gemeinde)
-        self.plan_layer = LayerWahl(iface, "Plangebiet")
-        f.addRow("Plangebiet-Layer", self.plan_layer)
-        self.plangebiet = Pfadfeld("Polygon des Plangebiets (Shapefile, GeoPackage, GeoJSON, DXF, KML)", False,
+        self.plan_layer = LayerWahl(maske.iface, gebiet_text)
+        f.addRow(f"{gebiet_text}-Layer", self.plan_layer)
+        self.plangebiet = Pfadfeld(f"Polygon des {gebiet_text}s (Shapefile, GeoPackage, GeoJSON, DXF, KML)", False,
                                    GEO_FILTER)
         self.plangebiet.auto = False
-        f.addRow("Plangebietsdatei", self.plangebiet)
-        self.ort = Pfadfeld("Speicherort. Neues Projekt: darin entsteht der Ordner <Name> mit Unterordner "
-                            "Grundlagen\\. Hinzufügen: alle Dateien direkt in diesen Ordner (Standard: Ordner des "
-                            "geöffneten Projekts).")
+        f.addRow(f"{gebiet_text}-Datei", self.plangebiet)
+        self.ort = Pfadfeld({
+            NEU: "Speicherort. Darin entsteht der Ordner <Name> mit Unterordner Grundlagen\\.",
+            DAZU: "Speicherort. Alle Dateien direkt in diesen Ordner (Standard: Ordner des geöffneten Projekts).",
+            DOWNLOAD: "Speicherort. Darin entsteht der Ordner <Bezeichnung> mit allen Dateien."}[modus])
         self.ort.edit.textChanged.connect(self.pfade_anzeigen)
         f.addRow("Speicherort", self.ort)
         self.ort_info = QLabel()
@@ -353,51 +457,141 @@ class Maske(QDialog):
         self.zuschneiden.setToolTip("Ohne Häkchen werden alle Objekte, die das Abrufgebiet berühren, vollständig "
                                     "übernommen (z. B. ganze Schutzgebiete).")
         gl.addWidget(self.zuschneiden, 1, 1)
-        self.l_format = QLabel("Speichern als")
-        gl.addWidget(self.l_format, 2, 0)
-        zf = QHBoxLayout()
-        self.r_gpkg = QRadioButton("GeoPackage (eine Datei, empfohlen)")
-        self.r_shape = QRadioButton("Shapefiles (je Layer <Layername>.shp)")
-        self.r_shape.setToolTip("Feldnamen werden auf 10 Zeichen gekürzt; Darstellung als .qml daneben. "
-                                "Raster bleiben GeoTIFF.")
-        self.r_gpkg.setChecked(True)
-        grp_f = QButtonGroup(self)
-        for r in (self.r_gpkg, self.r_shape):
-            grp_f.addButton(r)
-            zf.addWidget(r)
-        zf.addStretch(1)
-        self.w_format = QWidget()
-        self.w_format.setLayout(zf)
-        zf.setContentsMargins(0, 0, 0, 0)
-        gl.addWidget(self.w_format, 2, 1)
-        gl.setRowStretch(3, 1)
+        zeile = 2
+        if modus == DAZU:
+            gl.addWidget(QLabel("Speichern als"), zeile, 0)
+            zf = QHBoxLayout()
+            self.r_gpkg = QRadioButton("GeoPackage (eine Datei, empfohlen)")
+            self.r_shape = QRadioButton("Shapefiles (je Layer <Layername>.shp)")
+            self.r_shape.setToolTip("Feldnamen werden auf 10 Zeichen gekürzt; Darstellung als .qml daneben. "
+                                    "Raster bleiben GeoTIFF.")
+            self.r_gpkg.setChecked(True)
+            grp_f = QButtonGroup(self)
+            for r in (self.r_gpkg, self.r_shape):
+                grp_f.addButton(r)
+                zf.addWidget(r)
+            zf.addStretch(1)
+            zf.setContentsMargins(0, 0, 0, 0)
+            w = QWidget()
+            w.setLayout(zf)
+            gl.addWidget(w, zeile, 1)
+            zeile += 1
+        if dl:
+            gl.addWidget(QLabel("Dateien"), zeile, 0)
+            erkl = QLabel("Vektordaten als Shapefile <Layername>.shp, Raster als GeoTIFF – jeweils mit Darstellung "
+                          "(.qml gleichen Namens, QGIS übernimmt sie beim Laden automatisch).")
+            erkl.setWordWrap(True)
+            gl.addWidget(erkl, zeile, 1)
+            self.c_gpkg = QCheckBox("Zusätzlich GeoPackage <Bezeichnung>.gpkg erstellen")
+            self.c_gpkg.setToolTip("Alle Vektorlayer in einer Datei, ungekürzte Feldnamen, Darstellung als "
+                                   "Standardstil im GeoPackage. Raster bleiben GeoTIFF daneben.")
+            self.c_gpkg.toggled.connect(self.pfade_anzeigen)
+            gl.addWidget(self.c_gpkg, zeile + 1, 1)
+            self.c_sld = QCheckBox("Darstellung zusätzlich als .sld (für andere GIS-Programme)")
+            self.c_sld.setToolTip("Styled Layer Descriptor neben jedem Shapefile; komplexe Darstellungen werden "
+                                  "dabei teils vereinfacht. Die .qml bleibt maßgeblich.")
+            gl.addWidget(self.c_sld, zeile + 2, 1)
+            zeile += 3
+        gl.setRowStretch(zeile, 1)
+        gl.setColumnStretch(1, 1)
 
-        # ---------------- Datengrundlagen
-        gd = QGroupBox("Datengrundlagen")
-        vd = QVBoxLayout(gd)
-        self.baum = QTreeWidget()
-        self.baum.setHeaderHidden(True)
-        self.baum.setMinimumWidth(300)
-        self.layer_items = {}
-        self.baum_fuellen()
-        vd.addWidget(self.baum, 1)
-        zk = QHBoxLayout()
-        for txt, zustand in (("Alle", Qt.CheckState.Checked), ("Keine", Qt.CheckState.Unchecked)):
-            b = QPushButton(txt)
-            b.clicked.connect(lambda _=False, z=zustand: self.alle_layer(z))
-            zk.addWidget(b)
-        self.k_katalog = QPushButton("Katalog aktualisieren")
-        self.k_katalog.setToolTip("Aktuelles Angebot von LGL, LGRB und LUBW neu einlesen")
-        self.k_katalog.clicked.connect(self.katalog_aktualisieren)
-        zk.addWidget(self.k_katalog)
-        zk.addStretch(1)
-        self.katalog_info = QLabel("")
-        zk.addWidget(self.katalog_info)
-        vd.addLayout(zk)
+        self.daten = DatenBaum(maske)
         raster = QHBoxLayout()
         raster.addWidget(g, 1)
-        raster.addWidget(gd, 1)
-        haupt.addLayout(raster, 2)
+        raster.addWidget(self.daten, 1)
+        haupt.addLayout(raster, 1)
+        self.gebiet_umschalten()
+
+    # ---------------- Pfade und Anzeige
+    def nm(self):
+        return sauberer_name(self.name.text())
+
+    def ordner_pfade(self):
+        """Projektordner, Grundlagen-Ordner und (neues Projekt) .qgz-Datei."""
+        ort = self.ort.pfad() or Path()
+        if self.modus == NEU:
+            basis = ort / self.nm()
+            return {"projekt": basis, "grundlagen": basis / "Grundlagen",
+                    "qgz": basis / f"{self.nm()}.qgz", "hilfe": basis / "Grundlagen"}
+        if self.modus == DOWNLOAD:  # eigener Ordner <Bezeichnung>, Abruf selbst im temporären Ordner
+            basis = ort / self.nm()
+            return {"projekt": basis, "grundlagen": basis, "qgz": None, "hilfe": None}
+        # Hinzufügen: alles direkt am gewählten Ort, keine Unterordner
+        return {"projekt": ort, "grundlagen": ort, "qgz": None, "hilfe": None}
+
+    def pfade_anzeigen(self, *_):
+        if not self.ort.pfad() or not self.nm():
+            self.ort_info.setText("Bitte Name und Speicherort angeben.")
+            return
+        p = self.ordner_pfade()
+        if self.modus == NEU:
+            self.ort_info.setText(f"Projekt: {p['qgz']}\nUnterordner: {p['grundlagen'].name}\\")
+        elif self.modus == DOWNLOAD:
+            self.ort_info.setText(f"Alle Dateien in: {p['projekt']}\\" +
+                                  (f"\nGeoPackage: {self.nm()}.gpkg" if self.c_gpkg.isChecked() else ""))
+        else:
+            self.ort_info.setText(f"Alle Dateien direkt in: {p['grundlagen']}  (keine Unterordner, keine "
+                                  "Projektdateien)")
+
+    def gebiet_umschalten(self, *_):
+        self.gemeinde.setEnabled(self.r_gem.isChecked())
+        self.plan_layer.setEnabled(self.r_layer.isChecked())
+        self.plangebiet.setEnabled(self.r_datei.isChecked())
+
+    def aktualisieren(self, projekt_offen):
+        """Hinweistext und Vorschlag für den Speicherort je nach Zustand von QGIS."""
+        pr = QgsProject.instance()
+        if self.modus == NEU:
+            self.info.setText("Es wird ein neues QGIS-Projekt angelegt und geöffnet." +
+                              (" Das geöffnete Projekt wird dabei geschlossen." if projekt_offen else ""))
+            self.ort.vorschlag(U.einstellung("letzter_ort", "") or str(U.arbeitsordner() / "Projekte"))
+        elif self.modus == DOWNLOAD:
+            self.info.setText("Die gewählten Daten werden als einzelne Dateien in einen Ordner heruntergeladen: "
+                              "Vektordaten als Shapefile, Raster als GeoTIFF, jeweils mit Darstellung. Optional "
+                              "zusätzlich als GeoPackage. Das geöffnete Projekt bleibt unverändert.")
+            self.ort.vorschlag(U.einstellung("letzter_download_ort", "") or str(U.arbeitsordner() / "Downloads"))
+        else:
+            datei = pr.fileName()
+            if not projekt_offen:
+                self.info.setText("Kein Projekt geöffnet – bitte zuerst ein QGIS-Projekt öffnen oder den Reiter "
+                                  "„Neues Projekt“ verwenden.")
+            elif datei:
+                self.info.setText(f"Geöffnetes Projekt: {datei}")
+            else:
+                self.info.setText("Geöffnetes Projekt ist noch nicht gespeichert – bitte einen Speicherort angeben "
+                                  "(oder das Projekt zuerst speichern).")
+            if datei:
+                self.ort.vorschlag(pr.homePath() or str(Path(datei).parent))
+                if not self.name.text().strip() or self.name.text().strip() == getattr(self, "_name_vorschlag", ""):
+                    self._name_vorschlag = re.sub(r"^Grundlagen_", "", sauberer_name(pr.baseName()), flags=re.I)
+                    self.name.setText(self._name_vorschlag)
+        self.pfade_anzeigen()
+
+
+# ---------------------------------------------------------------- Dialog
+class Maske(QDialog):
+    def __init__(self, iface):
+        super().__init__(iface.mainWindow())
+        self.iface = iface
+        self.setWindowTitle(TITEL)
+        self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowMinMaxButtonsHint)
+        self.resize(1150, 900)
+        self.proc = None
+        self.kette = []
+        self.katalog_geprueft = False
+        self.lauf = None  # Angaben des laufenden Vorgangs (Modus, Pfade, Name)
+        haupt = QVBoxLayout(self)
+
+        # ---------------- Reiter
+        self.reiter = QTabWidget()
+        self.seiten = {}
+        for modus, titel, tip in REITER:
+            s = Seite(self, modus)
+            self.seiten[modus] = s
+            i = self.reiter.addTab(s, titel)
+            self.reiter.setTabToolTip(i, tip)
+        self.reiter.currentChanged.connect(self.reiter_gewechselt)
+        haupt.addWidget(self.reiter, 3)
 
         # ---------------- Ausgabe und Knöpfe
         self.ausgabe = QPlainTextEdit()
@@ -438,179 +632,64 @@ class Maske(QDialog):
         pr = QgsProject.instance()
         for signal in (pr.readProject, pr.cleared, pr.projectSaved):
             signal.connect(lambda *_: QTimer.singleShot(0, self.modus_erkennen))
-        self.gebiet_umschalten()
-        self.katalog_text()
         self.modus_erkennen()
 
-    # ---------------- Ebenen
+    # ---------------- Reiter
+    def seite(self):
+        return self.reiter.currentWidget()
+
+    def neu(self):
+        return self.seite().modus == NEU
+
     def projekt_offen(self):
         pr = QgsProject.instance()
         return bool(pr.fileName()) or bool(pr.mapLayers())
 
+    def laeuft(self):
+        return self.proc is not None and self.proc.state() != QProcess.ProcessState.NotRunning
+
     def modus_erkennen(self):
-        """Ebene nach dem Zustand von QGIS: ohne Projekt -> neues Projekt, mit Projekt -> hinzufügen."""
-        if self.proc and self.proc.state() != QProcess.ProcessState.NotRunning:
+        """Reiter nach dem Zustand von QGIS: ohne Projekt „Neues Projekt“, mit Projekt „Hinzufügen“.
+        Der Reiter „Shapefiles herunterladen“ bleibt stehen, wenn er gewählt ist."""
+        if self.laeuft():
             return
-        (self.r_dazu if self.projekt_offen() else self.r_neu).setChecked(True)
-        self.modus_umschalten()
+        if self.seite().modus != DOWNLOAD:
+            self.reiter.setCurrentWidget(self.seiten[DAZU if self.projekt_offen() else NEU])
+        self.reiter_gewechselt()
 
-    def neu(self):
-        return self.r_neu.isChecked()
+    def reiter_gewechselt(self, *_):
+        s = self.seite()
+        offen = self.projekt_offen()
+        for seite in self.seiten.values():
+            seite.aktualisieren(offen)
+        self.k_los.setText(KNOPF[s.modus])
+        self.knoepfe(not self.laeuft())
 
-    def modus_umschalten(self, *_):
-        pr = QgsProject.instance()
-        self.r_dazu.setEnabled(self.projekt_offen())
-        self.l_format.setVisible(not self.neu())
-        self.w_format.setVisible(not self.neu())
-        if self.neu():
-            self.name_label.setText("Projektname")
-            self.name.setToolTip("Name des neuen Projekts – Ordner und Dateinamen (<Name>.qgz, Grundlagen_<Name>…)")
-            self.k_los.setText("▶  Neues Projekt erstellen")
-            self.projekt_info.setText("Es wird ein neues QGIS-Projekt angelegt und geöffnet." +
-                                      (" Das geöffnete Projekt wird dabei geschlossen." if self.projekt_offen()
-                                       else ""))
-            self.ort.auto = True
-            self.ort.vorschlag(U.einstellung("letzter_ort", "") or str(U.arbeitsordner() / "Projekte"))
-        else:
-            datei = pr.fileName()
-            self.name_label.setText("Bezeichnung")
-            self.name.setToolTip("Bezeichnung des Abrufs (Gruppenname und Dateinamen); Standard = Projektname")
-            self.k_los.setText("▶  Layer zum Projekt hinzufügen")
-            self.projekt_info.setText(f"Geöffnetes Projekt: {datei}" if datei else
-                                      "Geöffnetes Projekt ist noch nicht gespeichert – bitte einen Speicherort "
-                                      "angeben (oder das Projekt zuerst speichern).")
-            if datei:
-                self.ort.auto = True
-                self.ort.vorschlag(pr.homePath() or str(Path(datei).parent))
-                if not self.name.text().strip() or self.name.text().strip() == getattr(self, "_name_vorschlag", ""):
-                    self._name_vorschlag = re.sub(r"^Grundlagen_", "", sauberer_name(pr.baseName()),
-                                                  flags=re.I)
-                    self.name.setText(self._name_vorschlag)
-        self.pfade_anzeigen()
-
-    # ---------------- Pfade
-    def nm(self):
-        return sauberer_name(self.name.text())
-
-    def ordner_pfade(self):
-        """Projektordner, Grundlagen-Ordner und (neues Projekt) .qgz-Datei."""
-        ort = self.ort.pfad() or Path()
-        if self.neu():
-            basis = ort / self.nm()
-            return {"projekt": basis, "grundlagen": basis / "Grundlagen",
-                    "qgz": basis / f"{self.nm()}.qgz", "hilfe": basis / "Grundlagen"}
-        # Hinzufügen: alles direkt am gewählten Ort, keine Unterordner
-        return {"projekt": ort, "grundlagen": ort, "qgz": None, "hilfe": None}
-
-    def pfade_anzeigen(self, *_):
-        if not self.ort.pfad() or not self.nm():
-            self.ort_info.setText("Bitte Name und Speicherort angeben.")
-            return
-        p = self.ordner_pfade()
-        if self.neu():
-            self.ort_info.setText(f"Projekt: {p['qgz']}\nUnterordner: {p['grundlagen'].name}\\")
-        else:
-            self.ort_info.setText(f"Alle Dateien direkt in: {p['grundlagen']}  (keine Unterordner, keine "
-                                  "Projektdateien)")
-
-    def gebiet_umschalten(self, *_):
-        self.gemeinde.setEnabled(self.r_gem.isChecked())
-        self.plan_layer.setEnabled(self.r_layer.isChecked())
-        self.plangebiet.setEnabled(self.r_datei.isChecked())
-
-    # ---------------- Katalog und Layerauswahl
+    # ---------------- Katalog
     def erstes_oeffnen(self):
         """Beim ersten Öffnen je QGIS-Sitzung den Dienstkatalog aktualisieren (wie Tool_v2 bei jedem Start)."""
         if not self.katalog_geprueft:
             self.katalog_geprueft = True
             QTimer.singleShot(200, self.katalog_aktualisieren)
 
-    def baum_fuellen(self, gewaehlt=None):
-        offen = {self.baum.topLevelItem(i).text(0) for i in range(self.baum.topLevelItemCount())
-                 if self.baum.topLevelItem(i).isExpanded()} if self.baum.topLevelItemCount() else None
-        self.baum.clear()
-        self.layer_items = {}
-
-        def eintrag(eltern, key, text, an, tip=""):
-            it = QTreeWidgetItem(eltern, [text])
-            it.setFlags(it.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-            an = key in gewaehlt if gewaehlt is not None else False
-            it.setCheckState(0, Qt.CheckState.Checked if an else Qt.CheckState.Unchecked)
-            it.setData(0, Qt.ItemDataRole.UserRole, key)
-            if tip:
-                it.setToolTip(0, tip)
-            self.layer_items[key] = it
-
-        def gruppe(eltern, text):
-            g = QTreeWidgetItem(eltern, [text])
-            g.setFlags(g.flags() | Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsAutoTristate)
-            return g
-
-        kat = json_lesen(U.katalog_datei(), None) or {}
-        katalog = {}
-        for e in kat.get("eintraege", []):
-            if e.get("typ") in FEST_TYPEN or e["key"] in FEST:
-                continue
-            katalog.setdefault(e.get("anbieter", "LGL"), {}).setdefault(e["gruppe"], []).append(e)
-        for kurz, langname in ANBIETER:
-            oben = gruppe(self.baum, langname)
-            gruppen = {}
-            for gname, eintraege in DATEN.get(kurz, []):
-                gruppen[gname] = gruppe(oben, gname)
-                for key, text, an in eintraege:
-                    eintrag(gruppen[gname], key, text, an)
-            for gname in katalog.get(kurz, {}):
-                if gname not in gruppen:
-                    gruppen[gname] = gruppe(oben, gname)
-            # sinnvolle Reihenfolge der Gruppen (REIHENFOLGE), unbekannte alphabetisch dahinter, Blattschnitte zuletzt
-            folge = REIHENFOLGE.get(kurz, [])
-            for gname in sorted(gruppen, key=lambda g: (
-                    g in ("Weitere", "Blattschnitte"), folge.index(g) if g in folge else len(folge), g)):
-                oben.addChild(oben.takeChild(oben.indexOfChild(gruppen[gname])))
-            for gname in gruppen:
-                for e in sorted(katalog.get(kurz, {}).get(gname, []), key=lambda e: e["titel"].lower()):
-                    if e["key"] in self.layer_items:
-                        continue
-                    hinweis = (e.get("extra") or {}).get("hinweis")
-                    tip = f"{e.get('titel_offiziell') or e['titel']}\n{e['url']}" + (
-                        f"\n{hinweis}" if hinweis else f"  {e.get('typ') or ''}")
-                    eintrag(gruppen[gname], e["key"], e["titel"], False, tip)
-            for g in gruppen.values():
-                g.setExpanded(any(g.child(i).checkState(0) == Qt.CheckState.Checked for i in range(g.childCount())))
-            oben.setExpanded(True if offen is None else langname in offen)
-
-    def katalog_text(self, ok=None):
-        kat = json_lesen(U.katalog_datei(), {}) or {}
-        stand = kat.get("stand", "")
-        if ok is False:
-            self.katalog_info.setText("Katalog NICHT aktualisiert – " +
-                                      (f"Stand {stand[:10]}" if stand else "nur feste Auswahl"))
-        elif stand:
-            self.katalog_info.setText(f"Katalog vom {stand[8:10]}.{stand[5:7]}.{stand[:4]} {stand[11:16]}")
-        else:
-            self.katalog_info.setText("noch kein Katalog – nur feste Auswahl")
-
     def katalog_aktualisieren(self):
-        if self.proc and self.proc.state() != QProcess.ProcessState.NotRunning:
+        if self.laeuft():
             return
         self.log("Dienstkatalog wird aktualisiert (aktuelles Angebot von LGL, LGRB und LUBW) …")
         self.lauf = None
         self.kette = [("dienste_katalog.py", [])]
         self.naechster()
 
-    def gewaehlte_layer(self):
-        return [k for k, it in self.layer_items.items() if it.checkState(0) == Qt.CheckState.Checked]
-
-    def alle_layer(self, zustand):
-        for it in self.layer_items.values():
-            it.setCheckState(0, zustand)
+    def baeume_fuellen(self, ok=None):
+        for s in self.seiten.values():
+            s.daten.fuellen(set(s.daten.gewaehlte()))
+            s.daten.katalog_text(ok)
 
     def einstellungen_zeigen(self):
         alt = U.arbeitsordner()
         if EinstellungenDialog(self).exec() and U.arbeitsordner() != alt:
-            self.baum_fuellen(set(self.gewaehlte_layer()))
-            self.katalog_text()
-            self.modus_umschalten()
+            self.baeume_fuellen()
+            self.reiter_gewechselt()
 
     # ---------------- Hilfen
     def log(self, text):
@@ -619,9 +698,10 @@ class Maske(QDialog):
         self.ausgabe.moveCursor(QTextCursor.MoveOperation.End)
 
     def ordner_oeffnen(self):
-        p = self.ordner_pfade()["projekt"] if self.nm() else self.ort.pfad()
+        s = self.seite()
+        p = s.ordner_pfade()["projekt"] if s.nm() else s.ort.pfad()
         if not (p and p.exists()):
-            p = self.ort.pfad() if self.ort.pfad() and self.ort.pfad().exists() else U.arbeitsordner()
+            p = s.ort.pfad() if s.ort.pfad() and s.ort.pfad().exists() else U.arbeitsordner()
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(p)))
 
     def sichern(self, pfad):
@@ -636,13 +716,13 @@ class Maske(QDialog):
         return ziel
 
     def gpkg_freigeben(self, pfad):
-        """Layer, die auf das GeoPackage zeigen, aus dem aktuellen Projekt nehmen (sonst ist die Datei gesperrt)."""
+        """Layer, die auf die Datei zeigen, aus dem aktuellen Projekt nehmen (sonst ist die Datei gesperrt)."""
         pfad = str(Path(pfad)).lower().replace("\\", "/")
         weg = [l.id() for l in QgsProject.instance().mapLayers().values()
                if l.source().lower().replace("\\", "/").split("|")[0] == pfad]
         if weg:
             QgsProject.instance().removeMapLayers(weg)
-            self.log(f"{len(weg)} Layer aus {Path(pfad).name} aus dem Projekt entfernt (werden neu geladen).")
+            self.log(f"{len(weg)} Layer aus {Path(pfad).name} aus dem Projekt entfernt.")
 
     def ausschnitt_als_datei(self, ziel):
         c = self.iface.mapCanvas()
@@ -657,15 +737,19 @@ class Maske(QDialog):
         return vektor_schreiben(vl, ziel)
 
     # ---------------- Ablauf
-    def pruefen(self):
-        if not self.nm():
-            QMessageBox.warning(self, TITEL, f"Bitte {'einen Projektnamen' if self.neu() else 'eine Bezeichnung'} "
+    def pruefen(self, s):
+        if not s.nm():
+            QMessageBox.warning(self, TITEL, f"Bitte {'einen Projektnamen' if s.modus == NEU else 'eine Bezeichnung'} "
                                              "eingeben.")
             return None
-        if not self.ort.pfad():
+        if s.modus == DAZU and not self.projekt_offen():
+            QMessageBox.warning(self, TITEL, "Es ist kein Projekt geöffnet. Bitte zuerst ein QGIS-Projekt öffnen "
+                                             "oder den Reiter „Neues Projekt“ verwenden.")
+            return None
+        if not s.ort.pfad():
             QMessageBox.warning(self, TITEL, "Bitte einen Speicherort angeben.")
             return None
-        layer = self.gewaehlte_layer()
+        layer = s.daten.gewaehlte()
         if not layer:
             QMessageBox.warning(self, TITEL, "Bitte mindestens einen Layer wählen.")
             return None
@@ -677,8 +761,8 @@ class Maske(QDialog):
                 + "\n".join("• " + t for t in gross) + "\n\nEine Gemeinde hat oft 20–40 km². Fortfahren?") \
                 != QMessageBox.StandardButton.Yes:
             return None
-        p = self.ordner_pfade()
-        if self.neu() and p["qgz"].exists():
+        p = s.ordner_pfade()
+        if s.modus == NEU and p["qgz"].exists():
             if QMessageBox.question(self, "Projekt ersetzen?", f"{p['qgz']} gibt es schon. Das Projekt wird neu "
                                     "erstellt (vorher wird der Projektordner gesichert). Fortfahren?") \
                     != QMessageBox.StandardButton.Yes:
@@ -694,58 +778,64 @@ class Maske(QDialog):
             self.lauf["tmp"] = Path(tempfile.mkdtemp(prefix="geoloader_"))
         return self.lauf["tmp"]
 
-    def gebiet_argumente(self, p):
-        if self.r_layer.isChecked():
-            if self.plan_layer.layer() is None:
+    def gebiet_argumente(self, s, p):
+        if s.r_layer.isChecked():
+            if s.plan_layer.layer() is None:
                 raise RuntimeError("Bitte einen Polygonlayer wählen oder „Zeichnen“ nutzen.")
-            datei = self.plan_layer.als_datei(self.hilfsordner(p) / f"Plangebiet_{self.lauf['abruf']}.gpkg")
-            self.log(f"Plangebiet aus Layer „{self.plan_layer.layer().name()}“: {datei}")
+            datei = s.plan_layer.als_datei(self.hilfsordner(p) / f"Plangebiet_{self.lauf['abruf']}.gpkg")
+            self.log(f"Gebiet aus Layer „{s.plan_layer.layer().name()}“: {datei}")
             return ["--grenze", str(datei)]
-        if self.r_ausschnitt.isChecked():
+        if s.r_ausschnitt.isChecked():
             datei = self.ausschnitt_als_datei(self.hilfsordner(p) / f"Kartenausschnitt_{self.lauf['abruf']}.gpkg")
             self.log(f"Gebiet = aktueller Kartenausschnitt: {datei}")
             return ["--grenze", str(datei)]
-        if self.r_datei.isChecked():
-            if not self.plangebiet.pfad() or not self.plangebiet.pfad().exists():
-                raise RuntimeError("Bitte eine vorhandene Plangebietsdatei wählen.")
-            return ["--grenze", str(self.plangebiet.pfad())]
-        return [self.gemeinde.text().strip() or self.name.text().strip()]
+        if s.r_datei.isChecked():
+            if not s.plangebiet.pfad() or not s.plangebiet.pfad().exists():
+                raise RuntimeError("Bitte eine vorhandene Gebietsdatei wählen.")
+            return ["--grenze", str(s.plangebiet.pfad())]
+        return [s.gemeinde.text().strip() or s.name.text().strip()]
 
     def los(self):
-        if self.proc and self.proc.state() != QProcess.ProcessState.NotRunning:
+        if self.laeuft():
             QMessageBox.information(self, TITEL, "Es läuft noch ein Vorgang.")
             return
-        layer = self.pruefen()
+        s = self.seite()
+        layer = self.pruefen(s)
         if layer is None:
             return
-        p = self.ordner_pfade()
-        # Neues Projekt: Dateien heißen wie das Projekt. Hinzufügen: jeder Abruf bekommt eigene Dateien
-        # (Name + Zeitstempel), vorhandene Layer im Projekt bleiben unberührt.
-        abruf = self.nm() if self.neu() else f"{self.nm()}_{datetime.now():%Y%m%d_%H%M%S}"
-        self.lauf = {"neu": self.neu(), "pfade": p, "name": self.nm(), "abruf": abruf, "ziel": p["grundlagen"],
-                     "shape": (not self.neu()) and self.r_shape.isChecked()}
-        if self.lauf["shape"]:  # Shapefiles: GeoPackage nur als Zwischenstufe im temporären Ordner
-            p = dict(p, grundlagen=self.hilfsordner(p))
+        modus = s.modus
+        p = s.ordner_pfade()
+        # Neues Projekt und Download: Dateien heißen wie das Projekt bzw. die Bezeichnung. Hinzufügen: jeder Abruf
+        # bekommt eigene Dateien (Name + Zeitstempel), vorhandene Layer im Projekt bleiben unberührt.
+        abruf = s.nm() if modus != DAZU else f"{s.nm()}_{datetime.now():%Y%m%d_%H%M%S}"
+        self.lauf = {"modus": modus, "neu": modus == NEU, "pfade": p, "name": s.nm(), "abruf": abruf,
+                     "ziel": p["grundlagen"], "shape": modus == DAZU and s.r_shape.isChecked(),
+                     "gpkg": modus == DOWNLOAD and s.c_gpkg.isChecked(),
+                     "sld": modus == DOWNLOAD and s.c_sld.isChecked()}
+        if self.lauf["shape"] or modus == DOWNLOAD:  # GeoPackage nur als Zwischenstufe im temporären Ordner
+            tmp = self.hilfsordner(p)
+            p = dict(p, grundlagen=tmp, projekt=tmp if modus == DOWNLOAD else p["projekt"])
             self.lauf["pfade"] = p
-        self.lauf.update({
-                     "grund_qgz": p["grundlagen"] / f"Grundlagen_{abruf}.qgz"})
+        self.lauf["grund_qgz"] = p["grundlagen"] / f"Grundlagen_{abruf}.qgz"
         self.ausgabe.clear()
         try:
             p["grundlagen"].mkdir(parents=True, exist_ok=True)
-            gebiet = self.gebiet_argumente(p)
+            gebiet = self.gebiet_argumente(s, p)
         except Exception as e:
             QMessageBox.warning(self, TITEL, str(e))
             return
         cache = U.arbeitsordner() / "Cache"
-        args = gebiet + ["--name", abruf, "--puffer", f"{self.puffer.value():.0f}", "--projektordner",
+        args = gebiet + ["--name", abruf, "--puffer", f"{s.puffer.value():.0f}", "--projektordner",
                          str(p["projekt"]), "--grundlagen", str(p["grundlagen"]), "--cache", str(cache),
                          "--layer", ",".join(layer)]
-        if self.zuschneiden.isChecked():
+        if s.zuschneiden.isChecked():
             args.append("--zuschneiden")
-        plangebiet = self.r_layer.isChecked() or self.r_datei.isChecked()
-        if self.neu():
+        plangebiet = s.r_layer.isChecked() or s.r_datei.isChecked()
+        if modus == NEU:
             if plangebiet:
                 args.append("--plangebiet-layer")  # Umriss des Plangebiets zusätzlich zur Schnittschablone
+        elif modus == DOWNLOAD:  # nur Dateien: Gebietsumriss ja, Abrufrechteck und Hintergrunddienste nein
+            args += ["--ohne-hintergrund", "--ohne-schablone", "--plangebiet-layer"]
         else:
             args.append("--ohne-hintergrund")  # beim Hinzufügen kein Luftbild-WMS/OSM (DOP20-Download bleibt)
             if plangebiet:
@@ -755,15 +845,19 @@ class Maske(QDialog):
         gpkg = p["grundlagen"] / f"Grundlagen_{abruf}.gpkg"
         if gpkg.exists():
             self.gpkg_freigeben(gpkg)
-        kette = [("gebiet_abrufen.py", args)]
-        if self.neu():
-            U.einstellung_setzen("letzter_ort", str(self.ort.pfad()))
-        self.kette = kette
+        if modus == NEU:
+            U.einstellung_setzen("letzter_ort", str(s.ort.pfad()))
+        elif modus == DOWNLOAD:
+            U.einstellung_setzen("letzter_download_ort", str(s.ort.pfad()))
+        self.kette = [("gebiet_abrufen.py", args)]
         self.naechster()
 
     def abschluss(self):
-        """Ergebnisse in QGIS: neues Projekt anlegen bzw. als Gruppe in das geöffnete Projekt laden."""
+        """Ergebnisse in QGIS: neues Projekt anlegen, als Gruppe in das geöffnete Projekt laden bzw. als Dateien
+        ablegen (Download)."""
         l = self.lauf
+        if l["modus"] == DOWNLOAD:
+            return self.abschluss_download(l)
         pr = QgsProject.instance()
         if l["neu"]:
             if pr.isDirty() and self.projekt_offen():
@@ -806,11 +900,143 @@ class Maske(QDialog):
             self.iface.messageBar().pushMessage(TITEL, "Layer hinzugefügt – Projekt bei Gelegenheit speichern.",
                                                 Qgis.MessageLevel.Success, 8)
 
+    # ---------------- Download als Dateien
+    def abschluss_download(self, l):
+        """Reiter „Shapefiles herunterladen“: Layer aus dem temporären Abruf als Shapefiles bzw. GeoTIFF mit .qml
+        (optional .sld) in den Zielordner schreiben, optional zusätzlich als GeoPackage. Das geöffnete Projekt
+        bleibt unverändert."""
+        tmp, ziel = l["pfade"]["grundlagen"], Path(l["ziel"])
+        ziel.mkdir(parents=True, exist_ok=True)
+        quelle = QgsProject()
+        try:
+            if not quelle.read(str(l["grund_qgz"])):
+                raise RuntimeError(f"{l['grund_qgz']} konnte nicht gelesen werden")
+            layer = [k.layer() for k in quelle.layerTreeRoot().findLayers() if k.layer() is not None]
+            for vl in layer:
+                if vl.name() == "Plangebiet":  # Umriss von Gemeinde bzw. Untersuchungsgebiet
+                    vl.setName("Untersuchungsgebiet")
+            vektoren = [vl for vl in layer if isinstance(vl, QgsVectorLayer)]
+            raster = [rl for rl in layer if isinstance(rl, QgsRasterLayer) and rl.providerType() == "gdal"]
+            if not (vektoren or raster):
+                self.log("Keine Daten – siehe Ausgabe.")
+                quelle.clear()
+                self.aufraeumen(l)
+                return
+            if l["gpkg"] and vektoren:
+                self.als_geopackage(vektoren, ziel / f"{l['name']}.gpkg")
+            shp = [vl for vl in U.als_shapefiles(vektoren, ziel, self.ersetzen_fragen, self.log)
+                   if vl.source().split("|")[0].lower().endswith(".shp")]
+            if l["sld"]:
+                for vl in shp:
+                    self.sld_schreiben(vl, Path(vl.source().split("|")[0]).with_suffix(".sld"))
+            n_raster = self.raster_ablegen(raster, ziel)
+            for muster in ("Datenquellen_*.txt", "Abrufprotokoll_*.txt"):
+                for q in tmp.glob(muster):
+                    shutil.copy2(q, ziel / q.name)
+        finally:
+            quelle.clear()  # Dateien im temporären Ordner freigeben
+        self.aufraeumen(l)
+        text = f"{len(shp)} Shapefiles und {n_raster} Raster mit Darstellung in {ziel}"
+        self.log("\n" + text + (f"\nGeoPackage: {ziel / (l['name'] + '.gpkg')}" if l["gpkg"] and vektoren else ""))
+        self.iface.messageBar().pushMessage(TITEL, f"Download fertig: {text}", Qgis.MessageLevel.Success, 10)
+
+    def als_geopackage(self, vektoren, gpkg):
+        """Vektorlayer (noch aus dem temporären GeoPackage, also mit ungekürzten Feldnamen) in ein GeoPackage
+        mit lesbaren Tabellennamen schreiben; alle Darstellungen als Stile im GeoPackage, die aktive als Standard."""
+        from qgis.PyQt.QtXml import QDomDocument
+        if gpkg.exists():
+            if QMessageBox.question(self, "GeoPackage ersetzen?", f"{gpkg} gibt es schon.\n\nJa = ersetzen (vorher "
+                                    "wird eine Sicherung angelegt)\nNein = neue Datei mit Zusatz _2, _3 …") \
+                    == QMessageBox.StandardButton.Yes:
+                self.gpkg_freigeben(gpkg)
+                self.sichern(gpkg)
+                gpkg.unlink()
+            else:
+                i = 2
+                while gpkg.with_name(f"{gpkg.stem}_{i}.gpkg").exists():
+                    i += 1
+                gpkg = gpkg.with_name(f"{gpkg.stem}_{i}.gpkg")
+        ctx = QgsProject.instance().transformContext()
+        namen, n = set(), 0
+        for vl in vektoren:
+            tab, i = U.dateiname(vl.name()), 2
+            while tab.lower() in namen:
+                tab, i = f"{U.dateiname(vl.name())}_{i}", i + 1
+            namen.add(tab.lower())
+            opt = QgsVectorFileWriter.SaveVectorOptions()
+            opt.driverName = "GPKG"
+            opt.layerName = tab
+            opt.fileEncoding = "UTF-8"
+            opt.actionOnExistingFile = QgsVectorFileWriter.ActionOnExistingFile.CreateOrOverwriteLayer \
+                if gpkg.exists() else QgsVectorFileWriter.ActionOnExistingFile.CreateOrOverwriteFile
+            erg = QgsVectorFileWriter.writeAsVectorFormatV3(vl, str(gpkg), ctx, opt)
+            if erg[0] != QgsVectorFileWriter.WriterError.NoError:
+                self.log(f"FEHLER: {vl.name()} nicht ins GeoPackage geschrieben ({erg[1]})")
+                continue
+            neu = QgsVectorLayer(f"{gpkg}|layername={tab}", vl.name(), "ogr")
+            sm = vl.styleManager()
+            aktiv = sm.currentStyle()
+            stile = sm.styles()
+            try:
+                for s_ in stile:
+                    sm.setCurrentStyle(s_)
+                    doc = QDomDocument()
+                    vl.exportNamedStyle(doc)
+                    neu.importNamedStyle(doc)
+                    name = tab if len(stile) < 2 else f"{tab} – {s_}"
+                    neu.saveStyleToDatabase(name, "GeoLoader", s_ == aktiv, "")
+            except Exception as e:
+                self.log(f"Hinweis: Darstellung von {vl.name()} nicht im GeoPackage gespeichert ({e})")
+            finally:
+                sm.setCurrentStyle(aktiv)
+            del neu
+            n += 1
+        self.log(f"GeoPackage: {gpkg.name} mit {n} Layern (Darstellung als Standardstil enthalten)")
+
+    def sld_schreiben(self, vl, pfad):
+        try:
+            erg = vl.saveSldStyle(str(pfad))
+            ok = erg[1] if isinstance(erg, tuple) else True
+            if not ok:
+                self.log(f"Hinweis: {pfad.name} nicht geschrieben ({erg[0]})")
+        except Exception as e:
+            self.log(f"Hinweis: {pfad.name} nicht geschrieben ({e})")
+
+    def raster_ablegen(self, raster, ziel):
+        """GeoTIFF aus dem temporären Ordner mit Darstellung (.qml) in den Zielordner. Rückgabe: Anzahl."""
+        plan = []
+        for rl in raster:
+            q = Path(rl.source().split("|")[0])
+            if q.exists():
+                plan.append([rl, q, ziel / q.name])
+        vorhanden = [z.name for _, _, z in plan if z.exists()]
+        ersetzen = bool(vorhanden) and self.ersetzen_fragen(vorhanden)
+        n = 0
+        for rl, q, z in plan:
+            if z.exists():
+                if ersetzen:
+                    self.gpkg_freigeben(z)
+                    for teil in (z, Path(str(z) + ".aux.xml"), z.with_suffix(".qml")):
+                        teil.unlink(missing_ok=True)
+                else:
+                    i = 2
+                    while ziel.joinpath(f"{q.stem}_{i}{q.suffix}").exists():
+                        i += 1
+                    z = ziel / f"{q.stem}_{i}{q.suffix}"
+            shutil.copy2(q, z)
+            if Path(str(q) + ".aux.xml").exists():
+                shutil.copy2(str(q) + ".aux.xml", str(z) + ".aux.xml")
+            rl.setDataSource(str(z), rl.name(), rl.providerType(), QgsDataProvider.ProviderOptions())
+            rl.saveNamedStyle(str(z.with_suffix(".qml")))
+            self.log(f"Raster: {z.name} (mit {z.with_suffix('.qml').name})")
+            n += 1
+        return n
+
     def ersetzen_fragen(self, namen):
         return QMessageBox.question(
-            self, "Shapefiles ersetzen?", "Diese Shapefiles gibt es am Speicherort schon:\n\n  " +
+            self, "Dateien ersetzen?", "Diese Dateien gibt es am Speicherort schon:\n\n  " +
             "\n  ".join(namen[:15]) + ("\n  …" if len(namen) > 15 else "") +
-            "\n\nJa = ersetzen (gleichnamige Layer im Projekt werden durch die neuen ersetzt)\n"
+            "\n\nJa = ersetzen (gleichnamige Layer im Projekt werden entfernt bzw. ersetzt)\n"
             "Nein = neue Dateien mit Zusatz _2, _3 …") == QMessageBox.StandardButton.Yes
 
     def aus_temp_kopieren(self, l, layer):
@@ -857,8 +1083,10 @@ class Maske(QDialog):
 
     # ---------------- Prozess
     def knoepfe(self, frei):
-        for k in (self.k_los, self.k_katalog):
-            k.setEnabled(frei)
+        dazu_ohne_projekt = self.seite().modus == DAZU and not self.projekt_offen()
+        self.k_los.setEnabled(frei and not dazu_ohne_projekt)
+        for s in self.seiten.values():
+            s.daten.k_katalog.setEnabled(frei)
         self.abbruch.setEnabled(not frei)
 
     def naechster(self):
@@ -915,8 +1143,7 @@ class Maske(QDialog):
         self.kette = []
         self.knoepfe(True)
         if self.skript == "dienste_katalog.py":
-            self.baum_fuellen(set(self.gewaehlte_layer()))
-            self.katalog_text(code == 0)
+            self.baeume_fuellen(code == 0)
             self.log("Dienstkatalog aktualisiert." if code == 0 else
                      "Dienstkatalog nicht aktualisiert (Internetverbindung?) – letzter Stand bzw. feste Auswahl.")
         elif code == 0 and self.lauf:

@@ -278,6 +278,10 @@ def stil_felder_umbenennen(vl, umbenannt):
     return ok[0] if isinstance(ok, tuple) else bool(ok)
 
 
+# Teildateien eines Shapefiles (werden beim Ersetzen alle gelöscht, auch die Darstellung daneben)
+SHP_TEILE = (".shp", ".shx", ".dbf", ".prj", ".cpg", ".qml", ".sld", ".qix", ".sbn", ".sbx")
+
+
 def als_shapefiles(layer, ort, ersetzen_fragen, log):
     """Vektorlayer aus dem GeoPackage als <Layername>.shp (UTF-8, mit .qml) nach ort schreiben und die Layer im
     Projekt auf die Shapefiles umstellen. Darstellung bleibt; gekürzte Feldnamen werden im Stil nachgezogen."""
