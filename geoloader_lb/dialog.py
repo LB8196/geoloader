@@ -489,7 +489,13 @@ class Seite(QWidget):
             self.c_sld.setToolTip("Styled Layer Descriptor neben jedem Shapefile; komplexe Darstellungen werden "
                                   "dabei teils vereinfacht. Die .qml bleibt maßgeblich.")
             gl.addWidget(self.c_sld, zeile + 2, 1)
-            zeile += 3
+            self.c_lyrx = QCheckBox("ArcGIS-Pro-Layerdatei <Bezeichnung>.lyrx erstellen")
+            self.c_lyrx.setToolTip("Alle Shapefiles und Raster mit Gruppen und Darstellung als eine .lyrx – in "
+                                   "ArcGIS Pro einfach in die Karte ziehen. Übertragen werden Einzelsymbol, "
+                                   "Kategorien und Klassen; Beschriftungen und Bildsymbole nicht bzw. vereinfacht.")
+            self.c_lyrx.toggled.connect(self.pfade_anzeigen)
+            gl.addWidget(self.c_lyrx, zeile + 3, 1)
+            zeile += 4
         gl.setRowStretch(zeile, 1)
         gl.setColumnStretch(1, 1)
 
@@ -526,7 +532,8 @@ class Seite(QWidget):
             self.ort_info.setText(f"Projekt: {p['qgz']}\nUnterordner: {p['grundlagen'].name}\\")
         elif self.modus == DOWNLOAD:
             self.ort_info.setText(f"Alle Dateien in: {p['projekt']}\\" +
-                                  (f"\nGeoPackage: {self.nm()}.gpkg" if self.c_gpkg.isChecked() else ""))
+                                  (f"\nGeoPackage: {self.nm()}.gpkg" if self.c_gpkg.isChecked() else "") +
+                                  (f"\nArcGIS Pro: {self.nm()}.lyrx" if self.c_lyrx.isChecked() else ""))
         else:
             self.ort_info.setText(f"Alle Dateien direkt in: {p['grundlagen']}  (keine Unterordner, keine "
                                   "Projektdateien)")
@@ -809,7 +816,8 @@ class Maske(QDialog):
         self.lauf = {"modus": modus, "neu": modus == NEU, "pfade": p, "name": s.nm(), "abruf": abruf,
                      "ziel": p["grundlagen"], "shape": modus == DAZU and s.r_shape.isChecked(),
                      "gpkg": modus == DOWNLOAD and s.c_gpkg.isChecked(),
-                     "sld": modus == DOWNLOAD and s.c_sld.isChecked()}
+                     "sld": modus == DOWNLOAD and s.c_sld.isChecked(),
+                     "lyrx": modus == DOWNLOAD and s.c_lyrx.isChecked()}
         if self.lauf["shape"] or modus == DOWNLOAD:  # GeoPackage nur als Zwischenstufe im temporären Ordner
             tmp = self.hilfsordner(p)
             p = dict(p, grundlagen=tmp, projekt=tmp if modus == DOWNLOAD else p["projekt"])
@@ -925,6 +933,8 @@ class Maske(QDialog):
                 for vl in shp:
                     self.sld_schreiben(vl, Path(vl.source().split("|")[0]).with_suffix(".sld"))
             n_raster = self.raster_ablegen(raster, ziel)
+            if l["lyrx"]:
+                self.lyrx_schreiben(quelle, ziel / f"{l['name']}.lyrx")
             for muster in ("Datenquellen_*.txt", "Abrufprotokoll_*.txt"):
                 for q in tmp.glob(muster):
                     shutil.copy2(q, ziel / q.name)
@@ -987,6 +997,16 @@ class Maske(QDialog):
             del neu
             n += 1
         self.log(f"GeoPackage: {gpkg.name} mit {n} Layern (Darstellung als Standardstil enthalten)")
+
+    def lyrx_schreiben(self, projekt, pfad):
+        """ArcGIS-Pro-Layerdatei für die heruntergeladenen Shapefiles und Raster (Gruppen und Darstellung)."""
+        try:
+            from .werkzeuge import arcgis_export
+            n, ohne = arcgis_export.lyrx_schreiben(projekt, pfad)
+            self.log(f"ArcGIS-Pro-Layerdatei: {pfad.name} ({n} Layer" +
+                     (f"; nicht übertragbar: {', '.join(ohne)}" if ohne else "") + ")")
+        except Exception as e:  # Zugabe, darf den Download nicht abbrechen
+            self.log(f"Hinweis: ArcGIS-Pro-Layerdatei nicht erstellt ({e})")
 
     def sld_schreiben(self, vl, pfad):
         try:

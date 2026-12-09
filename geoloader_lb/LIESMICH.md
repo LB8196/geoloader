@@ -42,6 +42,7 @@ Nur Dateien, das geöffnete Projekt bleibt unverändert. Gebiet: **Gemeindegebie
 | `<Layername>.sld` | optional: Darstellung für andere GIS-Programme (teils vereinfacht) |
 | `DGM1_<Bezeichnung>.tif` usw. mit `.qml` | Raster als GeoTIFF mit Darstellung |
 | `Plangebiet.shp` | Umriss von Gemeinde bzw. Plangebiet |
+| `<Bezeichnung>.lyrx` | optional: ArcGIS-Pro-Layerdatei mit allen Shapefiles und Rastern samt Gruppen und Darstellung (Einzelsymbol, Kategorien, Klassen; Beschriftungen und Bildsymbole nicht bzw. vereinfacht). In ArcGIS Pro in die Karte ziehen; nach dem Verschieben des Ordners die Datenquelle neu setzen |
 | `<Bezeichnung>.gpkg` | optional: alle Vektorlayer in einem GeoPackage, ungekürzte Feldnamen, Darstellung als Standardstil (Raster bleiben GeoTIFF) |
 | `Datenquellen_<Bezeichnung>.txt`, `Abrufprotokoll_<Bezeichnung>.txt` | Quellenvermerke und Protokoll |
 

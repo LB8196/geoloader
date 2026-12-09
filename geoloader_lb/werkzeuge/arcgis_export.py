@@ -241,6 +241,15 @@ def _vektor(vl, uri, sichtbar):
     teile = vl.source().split("|")
     pfad = str(Path(teile[0]).resolve())
     tabelle = next((t.split("=", 1)[1] for t in teile[1:] if t.startswith("layername=")), Path(pfad).stem)
+    if pfad.lower().endswith(".shp"):  # Shapefile: Ordner als Arbeitsbereich, Datei als Datensatz
+        verbindung = {"type": "CIMStandardDataConnection", "workspaceConnectionString":
+                      f"DATABASE={Path(pfad).parent}", "workspaceFactory": "Shapefile",
+                      "dataset": Path(pfad).name, "datasetType": "esriDTFeatureClass"}
+    else:  # GeoPackage
+        verbindung = {"type": "CIMStandardDataConnection",
+                      "workspaceConnectionString": f"AUTHENTICATION_MODE=OSA;DATABASE={pfad}",
+                      "workspaceFactory": "Sql", "dataset": f"main.{tabelle}",
+                      "datasetType": "esriDTFeatureClass"}
     return {
         "type": "CIMFeatureLayer", "name": vl.name(), "uRI": uri, "useSourceMetadata": True,
         "description": vl.name(), "layerType": "Operational", "showLegends": True, "visibility": sichtbar,
@@ -253,10 +262,7 @@ def _vektor(vl, uri, sichtbar):
         "featureTable": {
             "type": "CIMFeatureTable", "editable": True, "displayField": vl.fields().names()[0]
             if vl.fields().count() else "",
-            "dataConnection": {"type": "CIMStandardDataConnection",
-                               "workspaceConnectionString": f"AUTHENTICATION_MODE=OSA;DATABASE={pfad}",
-                               "workspaceFactory": "Sql", "dataset": f"main.{tabelle}",
-                               "datasetType": "esriDTFeatureClass"},
+            "dataConnection": verbindung,
             "studyAreaSpatialRel": "esriSpatialRelUndefined", "searchOrder": "esriSearchOrderSpatial"},
         "renderer": renderer(vl),
     }

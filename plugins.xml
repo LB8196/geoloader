@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <plugins>
-  <pyqgis_plugin name="GeoLoader (LB)" version="1.1.1" plugin_id="geoloader_lb">
+  <pyqgis_plugin name="GeoLoader (LB)" version="1.1.2" plugin_id="geoloader_lb">
     <description><![CDATA[Grundlagendaten von LGL, LGRB und LUBW für Baden-Württemberg laden – als neues QGIS-Projekt, in das geöffnete Projekt oder als Shapefiles mit Darstellung]]></description>
     <about><![CDATA[Ruft für eine Gemeinde, einen Kartenausschnitt oder ein Plangebiet in Baden-Württemberg die Grundlagendaten aus den amtlichen Diensten ab (ALKIS, LGRB-Geoportal, LUBW-WFS, DGM1, DGM025, DOM1, DOP20, DTK10 und DTK25 aus LGL Open GeoData) und lädt sie mit den Darstellungen des LUBW-Kartenviewers als Layer. Drei Reiter: neues Projekt anlegen, Layer zum geöffneten Projekt hinzufügen oder die Daten als einzelne Shapefiles bzw. GeoTIFF mit Darstellung herunterladen (optional zusätzlich als GeoPackage). Benötigt keine zusätzlichen Python-Pakete.]]></about>
-    <version>1.1.1</version>
+    <version>1.1.2</version>
     <qgis_minimum_version>3.34</qgis_minimum_version>
     <qgis_maximum_version>4.99</qgis_maximum_version>
     <supports_qt6>True</supports_qt6>
@@ -11,7 +11,7 @@
     <file_name>geoloader_lb.zip</file_name>
     <icon>icon.png</icon>
     <author_name>Leon B.</author_name>
-    <download_url>https://raw.githubusercontent.com/LB8196/geoloader/main/dist/1.1.1/geoloader_lb.zip</download_url>
+    <download_url>https://raw.githubusercontent.com/LB8196/geoloader/main/dist/1.1.2/geoloader_lb.zip</download_url>
     <uploaded_by>Leon B.</uploaded_by>
     <create_date>2026-12-09</create_date>
     <update_date>2026-12-09</update_date>
