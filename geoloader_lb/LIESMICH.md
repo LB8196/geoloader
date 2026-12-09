@@ -32,7 +32,7 @@ zeichnen** (Polygonlayer, optional nur gewählte Objekte, oder „Zeichnen“ di
 ### Reiter „Shapefiles herunterladen“
 
 Nur Dateien, das geöffnete Projekt bleibt unverändert. Gebiet: **Gemeindegebiet**, Kartenausschnitt oder
-**Untersuchungsgebiet** aus Layer/Zeichnung oder Datei (z. B. Shapefile). Ergebnis in `<Speicherort>\<Bezeichnung>\`
+**Plangebiet** aus Layer/Zeichnung oder Datei (z. B. Shapefile). Ergebnis in `<Speicherort>\<Bezeichnung>\`
 (Standard-Speicherort `<Arbeitsordner>\Downloads`):
 
 | Datei | Inhalt |
@@ -41,7 +41,7 @@ Nur Dateien, das geöffnete Projekt bleibt unverändert. Gebiet: **Gemeindegebie
 | `<Layername>.qml` | Darstellung; QGIS lädt sie beim Öffnen des Shapefiles automatisch. Bei mehreren Darstellungen (BK50) weitere `<Layername>_<Darstellung>.qml` |
 | `<Layername>.sld` | optional: Darstellung für andere GIS-Programme (teils vereinfacht) |
 | `DGM1_<Bezeichnung>.tif` usw. mit `.qml` | Raster als GeoTIFF mit Darstellung |
-| `Untersuchungsgebiet.shp` | Umriss von Gemeinde bzw. Untersuchungsgebiet |
+| `Plangebiet.shp` | Umriss von Gemeinde bzw. Plangebiet |
 | `<Bezeichnung>.gpkg` | optional: alle Vektorlayer in einem GeoPackage, ungekürzte Feldnamen, Darstellung als Standardstil (Raster bleiben GeoTIFF) |
 | `Datenquellen_<Bezeichnung>.txt`, `Abrufprotokoll_<Bezeichnung>.txt` | Quellenvermerke und Protokoll |
 

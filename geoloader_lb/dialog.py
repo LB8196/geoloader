@@ -5,7 +5,7 @@ Drei Reiter, jeder mit eigener Seite (Gebiet, Speicherort, Optionen, Datenauswah
                       anlegen und öffnen.
   2. Daten zu bestehendem Projekt hinzufügen – die gewählten Layer abrufen und flach in die Gruppe „GeoLoader“
                       des geöffneten Projekts laden (Dateien direkt am gewählten Speicherort).
-  3. Shapefiles herunterladen – die gewählten Daten für ein Gemeinde- oder Untersuchungsgebiet als einzelne
+  3. Shapefiles herunterladen – die gewählten Daten für ein Gemeinde- oder Plangebiet als einzelne
                       Shapefiles bzw. GeoTIFF mit Darstellung (.qml, optional .sld) in <Speicherort>\\<Bezeichnung>
                       ablegen, optional zusätzlich als GeoPackage; das geöffnete Projekt bleibt unverändert.
 Die Arbeit erledigt werkzeuge\\gebiet_abrufen.py als eigener Prozess mit dem Python von QGIS.
@@ -390,7 +390,6 @@ class Seite(QWidget):
         haupt = QVBoxLayout(self)
         self.info = QLabel()
         self.info.setWordWrap(True)
-        self.info.setStyleSheet("color: #555")
         haupt.addWidget(self.info)
 
         # ---------------- Gebiet und Speicherort
@@ -404,7 +403,7 @@ class Seite(QWidget):
             DOWNLOAD: "Bezeichnung des Downloads – Name des Ordners am Speicherort und des GeoPackages"}[modus])
         self.name.textChanged.connect(self.pfade_anzeigen)
         f.addRow("Projektname" if modus == NEU else "Bezeichnung", self.name)
-        gebiet_text = "Untersuchungsgebiet" if dl else "Plangebiet"
+        gebiet_text = "Plangebiet"
         gb = QHBoxLayout()
         self.r_gem = QRadioButton("Gemeindegebiet" if dl else "Gemeinde")
         self.r_ausschnitt = QRadioButton("Kartenausschnitt")
@@ -436,7 +435,6 @@ class Seite(QWidget):
         self.ort.edit.textChanged.connect(self.pfade_anzeigen)
         f.addRow("Speicherort", self.ort)
         self.ort_info = QLabel()
-        self.ort_info.setStyleSheet("color: #555")
         self.ort_info.setWordWrap(True)
         f.addRow("", self.ort_info)
         haupt.addWidget(g)
@@ -600,7 +598,7 @@ class Maske(QDialog):
         haupt.addWidget(self.ausgabe, 1)
         hinweis = QLabel("Daten: © LGL-BW, LGRB, LUBW (Quellenvermerke in Datenquellen_<Name>.txt). Ohne Gewähr – "
                          "kein amtlicher Nachweis, z. B. für Flurstücksgrenzen.")
-        hinweis.setStyleSheet("color: #777; font-size: 8pt")
+        hinweis.setStyleSheet("font-size: 8pt")
         hinweis.setWordWrap(True)
         haupt.addWidget(hinweis)
         z = QHBoxLayout()
@@ -912,9 +910,6 @@ class Maske(QDialog):
             if not quelle.read(str(l["grund_qgz"])):
                 raise RuntimeError(f"{l['grund_qgz']} konnte nicht gelesen werden")
             layer = [k.layer() for k in quelle.layerTreeRoot().findLayers() if k.layer() is not None]
-            for vl in layer:
-                if vl.name() == "Plangebiet":  # Umriss von Gemeinde bzw. Untersuchungsgebiet
-                    vl.setName("Untersuchungsgebiet")
             vektoren = [vl for vl in layer if isinstance(vl, QgsVectorLayer)]
             raster = [rl for rl in layer if isinstance(rl, QgsRasterLayer) and rl.providerType() == "gdal"]
             if not (vektoren or raster):

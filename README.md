@@ -4,7 +4,7 @@ QGIS-Plugin, das Grundlagendaten für Baden-Württemberg direkt aus den öffentl
 
 - Reiter **Neues Projekt**: legt ein neues QGIS-Projekt an.
 - Reiter **Daten zu bestehendem Projekt hinzufügen**: fügt die Layer in die Gruppe „GeoLoader“ des geöffneten Projekts ein.
-- Reiter **Shapefiles herunterladen**: legt die Daten für ein Gemeinde- oder Untersuchungsgebiet als einzelne Shapefiles bzw. GeoTIFF mit Darstellung (`.qml`, optional `.sld`) in einem Ordner ab, optional zusätzlich als GeoPackage.
+- Reiter **Shapefiles herunterladen**: legt die Daten für ein Gemeinde- oder Plangebiet als einzelne Shapefiles bzw. GeoTIFF mit Darstellung (`.qml`, optional `.sld`) in einem Ordner ab, optional zusätzlich als GeoPackage.
 - Läuft unter QGIS 3.34 oder neuer und unter QGIS 4 (Qt6). Zusätzliche Python-Pakete sind nicht nötig.
 
 ## Installation mit automatischen Updates (empfohlen)
